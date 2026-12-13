@@ -78,4 +78,13 @@ final class Prefs {
 
     static boolean enabled(Context c) { return sp(c).getBoolean("enabled", false); }
     static void setEnabled(Context c, boolean v) { sp(c).edit().putBoolean("enabled", v).apply(); }
+
+    static int backend(Context c) { return sp(c).getInt("backend", 0); }
+    static void setBackend(Context c, int v) { sp(c).edit().putInt("backend", v).apply(); }
+
+    static boolean showAllActivities(Context c) { return sp(c).getBoolean("show_all_activities", true); }
+    static void setShowAllActivities(Context c, boolean v) { sp(c).edit().putBoolean("show_all_activities", v).apply(); }
+
+    static boolean startWanted(Context c) { return sp(c).getBoolean("start_wanted", false); }
+    static void setStartWanted(Context c, boolean v) { sp(c).edit().putBoolean("start_wanted", v).apply(); }
 }

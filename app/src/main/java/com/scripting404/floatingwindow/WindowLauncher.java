@@ -5,6 +5,9 @@ import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.LauncherApps;
+import android.os.Handler;
+import android.os.Looper;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
@@ -52,6 +55,47 @@ final class WindowLauncher {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    /** Buka aplikasi sesuai mesin terpilih (Default / Shizuku / Root). */
+    static void launch(final Context c, final AppInfo a) {
+        final int mode = Priv.effective(c);
+        if (mode != Priv.DEFAULT) {
+            Priv.async(() -> {
+                boolean ok = shellLaunch(c, a);
+                if (!ok) new Handler(Looper.getMainLooper()).post(() -> launchDefault(c, a));
+            });
+            return;
+        }
+        launchDefault(c, a);
+    }
+
+    private static boolean shellLaunch(Context c, AppInfo a) {
+        StringBuilder cmd = new StringBuilder("am start -n '")
+                .append(a.cn.flattenToShortString()).append("' --user ").append(a.userId);
+        if (isFreeformEnabled(c)) cmd.append(" --windowingMode ").append(WINDOWING_MODE_FREEFORM);
+        cmd.append(" -a android.intent.action.MAIN");
+        String out = Priv.exec(c, cmd.toString());
+        return !(out.contains("Error") || out.contains("Exception") || out.contains("Permission Denial"));
+    }
+
+    private static void launchDefault(Context c, AppInfo a) {
+        if (a.shellClone) {
+            Toast.makeText(c, "Aplikasi klon butuh Shizuku atau Root. Pilih mesin di Pengaturan.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (a.user != null) {
+            try {
+                Bundle opts = isFreeformEnabled(c) ? freeformOptions(c) : null;
+                LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
+                la.startMainActivity(a.cn, a.user, null, opts);
+            } catch (Throwable t) {
+                Toast.makeText(c, "Tidak bisa membuka aplikasi klon", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        launch(c, a.cn);
     }
 
     static void launch(Context c, ComponentName cn) {

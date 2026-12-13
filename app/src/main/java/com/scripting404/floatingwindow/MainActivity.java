@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -111,6 +112,54 @@ public class MainActivity extends Activity {
         dlp.topMargin = dp(10);
         status.addView(dev, dlp);
 
+        PowerManager pmgr = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        boolean ign = pmgr != null && pmgr.isIgnoringBatteryOptimizations(PKG);
+        statusRow(status, "Bebas penghemat baterai", ign,
+                ign ? "Aktif" : "Disarankan agar taskbar tidak dimatikan sistem", "Izinkan",
+                v -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + PKG))));
+
+        // ---- Mesin peluncur ----
+        LinearLayout eng = card(root, "Mesin peluncur aplikasi");
+        eng.addView(body("Default memakai API Android biasa. Shizuku / Root dipakai untuk membuka aplikasi klon "
+                + "dan mengaktifkan freeform otomatis. Jika mesin belum siap, otomatis kembali ke Default."));
+        final View.OnClickListener engineAction = v -> {
+            int m = Prefs.backend(this);
+            if (m == Priv.ROOT) {
+                Priv.probeRoot(() -> {
+                    sendRefresh();
+                    render();
+                });
+            } else if (m == Priv.SHIZUKU) {
+                if (!Priv.shizukuRunning()) toast("Shizuku belum berjalan. Buka aplikasi Shizuku dan mulai dulu.");
+                else if (!Priv.shizukuGranted()) Priv.shizukuRequest(100);
+            }
+            handler.postDelayed(() -> {
+                sendRefresh();
+                render();
+            }, 1200);
+        };
+        radio(eng, new String[]{"Default", "Shizuku", "Root"}, new String[]{"0", "1", "2"},
+                String.valueOf(Prefs.backend(this)), val -> {
+                    Prefs.setBackend(this, Integer.parseInt(val));
+                    engineAction.onClick(null);
+                });
+        int sel = Prefs.backend(this);
+        int eff = Priv.effective(this);
+        boolean engOk;
+        String engSt;
+        if (sel == Priv.DEFAULT) {
+            engOk = true;
+            engSt = "Default aktif";
+        } else if (sel == Priv.SHIZUKU) {
+            engOk = eff == Priv.SHIZUKU;
+            engSt = engOk ? "Shizuku siap" : (Priv.shizukuRunning()
+                    ? "Shizuku berjalan, izin belum diberikan" : "Shizuku tidak berjalan");
+        } else {
+            engOk = eff == Priv.ROOT;
+            engSt = engOk ? "Root siap" : "Akses root belum diberikan / tidak tersedia";
+        }
+        statusRow(eng, "Status mesin", engOk, engSt, "Izinkan / Tes", engineAction);
         // ---- Ukuran jendela ----
         LinearLayout size = card(root, "Ukuran jendela aplikasi");
         radio(size,
@@ -122,6 +171,10 @@ public class MainActivity extends Activity {
         LinearLayout look = card(root, "Tampilan & perilaku");
         toggle(look, "Ikon taskbar di tengah (gaya Windows 11)", Prefs.centered(this), v -> {
             Prefs.setCentered(this, v);
+            sendRefresh();
+        });
+        toggle(look, "Tampilkan juga aplikasi tanpa ikon launcher", Prefs.showAllActivities(this), v -> {
+            Prefs.setShowAllActivities(this, v);
             sendRefresh();
         });
         toggle(look, "Tutup menu Start setelah membuka aplikasi", Prefs.closeAfterLaunch(this),
@@ -184,6 +237,16 @@ public class MainActivity extends Activity {
     }
 
     private void enableFreeform() {
+        if (Priv.effective(this) != Priv.DEFAULT) {
+            Priv.async(() -> {
+                Priv.setupFreeform(this);
+                runOnUiThread(() -> {
+                    toast("Freeform diaktifkan lewat Shizuku/Root. Restart perangkat bila perlu.");
+                    render();
+                });
+            });
+            return;
+        }
         try {
             Settings.Global.putInt(getContentResolver(), "enable_freeform_support", 1);
             Settings.Global.putInt(getContentResolver(), "force_resizable_activities", 1);

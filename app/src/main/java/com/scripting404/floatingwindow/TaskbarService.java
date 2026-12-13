@@ -20,6 +20,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
@@ -64,17 +65,28 @@ public class TaskbarService extends Service implements StartMenuView.Host {
     private View handleView;
     private WindowManager.LayoutParams barLp;
     private boolean collapsed = false;
+    private long barAddedAt = 0, startAddedAt = 0;
+    private int lastW = -1, lastH = -1;
+    private boolean lastNight = false;
 
     // Start menu (jendela)
     private StartMenuView startView;
     private WindowManager.LayoutParams startLp;
     private boolean startShown = false;
     private boolean startPositioned = false;
+    /** true selama pengguna belum menutup Start sendiri; dipakai memulihkan jendela bila hilang. */
+    private boolean startWanted = false;
     private int startX, startY, startW, startH;
 
     private final ComponentCallbacks callbacks = new ComponentCallbacks() {
         @Override
         public void onConfigurationChanged(Configuration newConfig) {
+            // Hanya bangun ulang bila ukuran layar / mode gelap benar-benar berubah
+            // (membuka jendela freeform memicu callback ini tanpa perubahan berarti).
+            DisplayMetrics dm = UI.real(TaskbarService.this);
+            boolean night = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES;
+            if (dm.widthPixels == lastW && dm.heightPixels == lastH && night == lastNight) return;
             main.post(() -> rebuildAll(true));
         }
 
@@ -108,7 +120,15 @@ public class TaskbarService extends Service implements StartMenuView.Host {
         repo = new AppRepo(this);
         registerComponentCallbacks(callbacks);
         callbacksRegistered = true;
+        startWanted = Prefs.startWanted(this);
         rebuildAll(true);
+        reloadApps();
+        if (Prefs.backend(this) == Priv.ROOT && !Priv.rootReady()) Priv.probeRoot(this::reloadApps);
+        main.postDelayed(watchdog, 1500);
+    }
+
+    private void reloadApps() {
+        if (repo == null) return;
         repo.load(() -> {
             seedDefaultsIfNeeded();
             refreshIcons();
@@ -116,19 +136,43 @@ public class TaskbarService extends Service implements StartMenuView.Host {
         });
     }
 
+    /** Pastikan taskbar & Start tidak pernah hilang sendiri (mis. dibuang sistem/OEM). */
+    private final Runnable watchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (repo == null || !running) return;
+            long now = SystemClock.uptimeMillis();
+            try {
+                if ((barRoot == null || !barRoot.isAttachedToWindow()) && now - barAddedAt > 1000) {
+                    rebuildAll(false);
+                } else if (startWanted && (startView == null || !startView.isAttachedToWindow())
+                        && now - startAddedAt > 1000) {
+                    removeStart();
+                    showStart(false);
+                }
+            } catch (Throwable ignored) {
+            }
+            main.postDelayed(this, 1500);
+        }
+    };
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (repo == null) return START_NOT_STICKY;
         String a = intent == null ? null : intent.getAction();
         if (ACTION_STOP.equals(a)) {
             Prefs.setEnabled(this, false);
+            Prefs.setStartWanted(this, false);
             stopSelf();
             return START_NOT_STICKY;
         }
         if (ACTION_TOGGLE_START.equals(a)) {
             toggleStart(false);
         } else if (ACTION_REFRESH.equals(a)) {
-            main.post(() -> rebuildAll(false));
+            main.post(() -> {
+                rebuildAll(false);
+                reloadApps();
+            });
         }
         return START_STICKY;
     }
@@ -136,6 +180,7 @@ public class TaskbarService extends Service implements StartMenuView.Host {
     @Override
     public void onDestroy() {
         running = false;
+        main.removeCallbacks(watchdog);
         if (callbacksRegistered) {
             try {
                 unregisterComponentCallbacks(callbacks);
@@ -188,12 +233,17 @@ public class TaskbarService extends Service implements StartMenuView.Host {
     private void rebuildAll(boolean resetStartPosition) {
         if (repo == null) return;
         theme = new Theme(this);
-        boolean wasShown = startShown;
+        boolean wasShown = startWanted;
         removeStart();
         removeBar();
         if (resetStartPosition) startPositioned = false;
         buildBar();
         refreshIcons();
+        DisplayMetrics cur = UI.real(this);
+        lastW = cur.widthPixels;
+        lastH = cur.heightPixels;
+        lastNight = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
         if (wasShown) {
             main.postDelayed(() -> showStart(false), 120);
         }
@@ -310,6 +360,7 @@ public class TaskbarService extends Service implements StartMenuView.Host {
             stopSelf();
             return;
         }
+        barAddedAt = SystemClock.uptimeMillis();
         if (collapsed) applyCollapsed();
     }
 
@@ -463,6 +514,9 @@ public class TaskbarService extends Service implements StartMenuView.Host {
         try {
             wm.addView(startView, startLp);
             startShown = true;
+            startWanted = true;
+            startAddedAt = SystemClock.uptimeMillis();
+            Prefs.setStartWanted(this, true);
         } catch (Throwable t) {
             startView = null;
             Toast.makeText(this, "Gagal membuka Start: " + t.getMessage(), Toast.LENGTH_SHORT).show();
@@ -472,6 +526,8 @@ public class TaskbarService extends Service implements StartMenuView.Host {
     }
 
     private void hideStart() {
+        startWanted = false;
+        Prefs.setStartWanted(this, false);
         if (!startShown || startView == null) return;
         if (startLp != null) {
             startX = startLp.x;
@@ -506,7 +562,7 @@ public class TaskbarService extends Service implements StartMenuView.Host {
 
     @Override
     public void onLaunch(AppInfo a) {
-        WindowLauncher.launch(this, a.cn);
+        WindowLauncher.launch(this, a);
         Prefs.addRecent(this, a.flat);
         refreshIcons();
         if (Prefs.closeAfterLaunch(this)) hideStart();
@@ -528,6 +584,8 @@ public class TaskbarService extends Service implements StartMenuView.Host {
         int keep = UI.dp(this, 80);
         startLp.x = clamp(startLp.x + dx, -startLp.width + keep, dm.widthPixels - keep);
         startLp.y = clamp(startLp.y + dy, 0, dm.heightPixels - UI.dp(this, 48));
+        startX = startLp.x;
+        startY = startLp.y;
         try {
             wm.updateViewLayout(startView, startLp);
         } catch (Throwable ignored) {
@@ -541,6 +599,8 @@ public class TaskbarService extends Service implements StartMenuView.Host {
         int minW = UI.dp(this, 300), minH = UI.dp(this, 320);
         startLp.width = clamp(startLp.width + dw, minW, Math.max(minW, dm.widthPixels - Math.max(0, startLp.x)));
         startLp.height = clamp(startLp.height + dh, minH, Math.max(minH, dm.heightPixels - Math.max(0, startLp.y)));
+        startW = startLp.width;
+        startH = startLp.height;
         try {
             wm.updateViewLayout(startView, startLp);
         } catch (Throwable ignored) {
@@ -555,6 +615,7 @@ public class TaskbarService extends Service implements StartMenuView.Host {
     @Override
     public void onExit() {
         Prefs.setEnabled(this, false);
+        Prefs.setStartWanted(this, false);
         stopSelf();
     }
 }
