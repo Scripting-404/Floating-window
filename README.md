@@ -1,21 +1,28 @@
 # Floating Window
 
-Aplikasi Android launcher mengambang bergaya desktop untuk membuka aplikasi yang memiliki ikon launcher.
+Taskbar + menu Start mengambang bergaya **Windows 11** untuk Android. Semua aplikasi
+terinstal dibuka sebagai **jendela freeform** (mengambang, bisa digeser & diubah ukuran).
+Jendela menu Start **tidak menutup otomatis** saat menyentuh di luar jendelanya.
 
 ## Fitur
-- Panel overlay yang dapat dipindahkan dari bagian header.
-- Daftar aplikasi dalam grid empat kolom.
-- Panel tidak mengambil fokus dan sentuhan di luar panel diteruskan ke aplikasi di belakangnya; panel tetap aktif.
-- Notifikasi foreground saat layanan berjalan.
-- Tombol mulai dan hentikan dari aplikasi utama.
+- Taskbar bawah (ikon di tengah / kiri), jam & tanggal, bisa disembunyikan
+- Menu Start berupa jendela: geser lewat bilah judul, resize lewat pegangan kanan-bawah, tutup lewat X
+- Pencarian cepat, tab *Disematkan* / *Semua aplikasi*, tekan lama untuk sematkan ke taskbar
+- Ukuran jendela: standar, besar, layar penuh, separuh kiri/kanan, ukuran ponsel
+- Tema otomatis / gelap / terang, blur latar (Android 12+ jika perangkat mendukung)
+- Berjalan otomatis lagi setelah reboot
+
+## Syarat
+Android 8.0+ . Agar aplikasi benar-benar mengambang, aktifkan **freeform windows** + **force activities resizable**
+(Opsi Pengembang, atau tombol *Aktifkan otomatis* setelah `WRITE_SECURE_SETTINGS` diberikan via ADB).
 
 ## Build
-Gunakan Android Studio dengan JDK 17 dan Android SDK Platform 35. Buka folder project ini, tunggu Gradle Sync, lalu pilih **Build > Build APK(s)**.
+APK dibuild otomatis oleh GitHub Actions (`.github/workflows/build.yml`) setiap push ke `main`,
+hasilnya ada di tab **Releases → latest** dan di artifact workflow.
 
-APK debug biasanya berada di `app/build/outputs/apk/debug/app-debug.apk`.
+Build lokal: `./gradlew assembleDebug` (butuh JDK 17 + Android SDK 34).
 
-## Izin
-Pengguna harus mengaktifkan **Display over other apps** dari pengaturan Android. Di Android 13+, izinkan notifikasi bila diminta oleh sistem/versi aplikasi.
-
-## Catatan kompatibilitas
-Aplikasi memakai foreground service bertipe `specialUse` agar overlay tetap berjalan setelah Activity ditutup. Android/OEM dapat membatasi layanan latar belakang dan perilaku overlay. Daftar aplikasi hanya menampilkan aplikasi yang mengekspos launcher activity.
+## Upload dari Termux
+```
+bash scripts/termux-push.sh
+```
