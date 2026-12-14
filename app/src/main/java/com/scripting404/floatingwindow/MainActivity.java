@@ -177,6 +177,13 @@ public class MainActivity extends Activity {
             Prefs.setShowAllActivities(this, v);
             sendRefresh();
         });
+        toggle(look, "Tampilkan aplikasi sistem", Prefs.showSystem(this), v -> {
+            Prefs.setShowSystem(this, v);
+            if (TaskbarService.running) {
+                startService(new android.content.Intent(this, TaskbarService.class)
+                        .setAction(TaskbarService.ACTION_REFRESH));
+            }
+        });
         toggle(look, "Jendela selalu di atas (Android 14+, Shizuku/Root)", Prefs.keepOnTop(this),
                 v -> Prefs.setKeepOnTop(this, v));
         toggle(look, "Tutup menu Start setelah membuka aplikasi", Prefs.closeAfterLaunch(this),

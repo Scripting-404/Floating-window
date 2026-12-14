@@ -72,7 +72,7 @@ final class StartMenuView extends FrameLayout {
     }
 
     private void build(Context c) {
-        final float r = UI.dp(c, 12);
+        final float r = UI.dp(c, 8);
         setBackground(UI.shape(t.panel, r, t.stroke, UI.dp(c, 1)));
         setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -92,10 +92,10 @@ final class StartMenuView extends FrameLayout {
         title.setOrientation(LinearLayout.HORIZONTAL);
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setPadding(UI.dp(c, 14), 0, 0, 0);
-        title.setBackgroundColor(t.input);
+        
         UI.GlyphView logo = new UI.GlyphView(c, UI.GlyphView.LOGO, t.logo);
-        title.addView(logo, new LinearLayout.LayoutParams(UI.dp(c, 16), UI.dp(c, 16)));
-        TextView tt = UI.text(c, "Mulai", 13, t.text);
+        title.addView(logo, new LinearLayout.LayoutParams(0, 0));
+        TextView tt = UI.text(c, "", 13, t.text);
         tt.setPadding(UI.dp(c, 10), 0, 0, 0);
         title.addView(tt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         FrameLayout closeBtn = new FrameLayout(c);
@@ -164,8 +164,8 @@ final class StartMenuView extends FrameLayout {
         tabs.setPadding(UI.dp(c, 14), 0, UI.dp(c, 14), UI.dp(c, 4));
         tabPinned = makeTab(c, "Disematkan");
         tabAll = makeTab(c, "Semua aplikasi");
-        tabPinned.setOnClickListener(v -> { showAll = false; refreshData(); });
-        tabAll.setOnClickListener(v -> { showAll = true; refreshData(); });
+        tabPinned.setOnClickListener(v -> { showAll = false; refreshData(); grid.startLayoutAnimation(); });
+        tabAll.setOnClickListener(v -> { showAll = true; refreshData(); grid.startLayoutAnimation(); });
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, UI.dp(c, 32));
         tlp.rightMargin = UI.dp(c, 6);
@@ -180,6 +180,8 @@ final class StartMenuView extends FrameLayout {
         grid = new GridView(c);
         grid.setNumColumns(GridView.AUTO_FIT);
         grid.setColumnWidth(UI.dp(c, 78));
+        grid.setLayoutAnimation(new android.view.animation.LayoutAnimationController(
+                android.view.animation.AnimationUtils.loadAnimation(c, android.R.anim.fade_in), 0.03f));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         grid.setVerticalSpacing(UI.dp(c, 4));
         grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
@@ -257,7 +259,7 @@ final class StartMenuView extends FrameLayout {
                 ViewGroup.LayoutParams.WRAP_CONTENT, UI.dp(c, 34)));
         View sp = new View(c);
         footer.addView(sp, new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView exit = footerButton(c, "Keluar");
+        TextView exit = footerButton(c, "\u23FB  Keluar");
         exit.setOnClickListener(v -> host.onExit());
         footer.addView(exit, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, UI.dp(c, 34)));

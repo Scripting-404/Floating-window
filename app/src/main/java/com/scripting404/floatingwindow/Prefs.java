@@ -82,10 +82,13 @@ final class Prefs {
     static boolean keepOnTop(Context c) { return sp(c).getBoolean("keep_on_top", true); }
     static void setKeepOnTop(Context c, boolean v) { sp(c).edit().putBoolean("keep_on_top", v).apply(); }
 
+    static boolean showSystem(Context c) { return sp(c).getBoolean("show_system", false); }
+    static void setShowSystem(Context c, boolean v) { sp(c).edit().putBoolean("show_system", v).apply(); }
+
     static int backend(Context c) { return sp(c).getInt("backend", 0); }
     static void setBackend(Context c, int v) { sp(c).edit().putInt("backend", v).apply(); }
 
-    static boolean showAllActivities(Context c) { return sp(c).getBoolean("show_all_activities", true); }
+    static boolean showAllActivities(Context c) { return sp(c).getBoolean("show_all_activities", false); }
     static void setShowAllActivities(Context c, boolean v) { sp(c).edit().putBoolean("show_all_activities", v).apply(); }
 
     static boolean startWanted(Context c) { return sp(c).getBoolean("start_wanted", false); }

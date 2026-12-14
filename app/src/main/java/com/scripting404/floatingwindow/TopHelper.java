@@ -8,10 +8,15 @@ import java.util.List;
 public final class TopHelper {
     private TopHelper() {}
 
+    private static boolean onTop;
+    private static String bounds;
+
     public static void main(String[] args) {
         try {
             String pkg = args[0];
             int user = Integer.parseInt(args[1]);
+            onTop = Boolean.parseBoolean(args[2]);
+            bounds = args[3];
             for (int i = 0; i < 15; i++) {
                 if (apply(pkg, user)) {
                     System.out.println("OK");
@@ -63,7 +68,16 @@ public final class TopHelper {
         Class<?> tokenClass = Class.forName("android.window.WindowContainerToken");
         Class<?> wctClass = Class.forName("android.window.WindowContainerTransaction");
         Object wct = wctClass.getConstructor().newInstance();
-        wctClass.getMethod("setAlwaysOnTop", tokenClass, boolean.class).invoke(wct, token, true);
+        boolean full = "full".equals(bounds);
+        android.graphics.Rect r = new android.graphics.Rect();
+        if (full) {
+            wctClass.getMethod("setWindowingMode", tokenClass, int.class).invoke(wct, token, 1);
+        } else {
+            String[] p = bounds.split(",");
+            r.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+        }
+        wctClass.getMethod("setBounds", tokenClass, android.graphics.Rect.class).invoke(wct, token, r);
+        if (onTop) wctClass.getMethod("setAlwaysOnTop", tokenClass, boolean.class).invoke(wct, token, true);
         Class<?> organizer = Class.forName("android.window.WindowOrganizer");
         organizer.getMethod("applyTransaction", wctClass).invoke(organizer.getConstructor().newInstance(), wct);
     }

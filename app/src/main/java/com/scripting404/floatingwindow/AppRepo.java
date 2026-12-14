@@ -170,11 +170,33 @@ final class AppRepo {
             } catch (Throwable ignored) {
             }
 
+            // Sembunyikan aplikasi bawaan sistem (yang tersemat tetap tampil)
+            if (!Prefs.showSystem(ctx)) {
+                List<String> keep = Prefs.pinned(ctx);
+                for (java.util.Iterator<AppInfo> it = list.iterator(); it.hasNext(); ) {
+                    AppInfo a = it.next();
+                    if (!keep.contains(a.flat) && !a.pkg.equals(ctx.getPackageName()) && isSystem(a.pkg)) {
+                        it.remove();
+                        map.remove(a.flat);
+                    }
+                }
+            }
+
             Collections.sort(list, (x, y) -> x.label.compareToIgnoreCase(y.label));
             apps = list;
             byFlat = map;
             main.post(done);
         });
+    }
+
+    private boolean isSystem(String pkg) {
+        try {
+            int f = pm.getApplicationInfo(pkg, 0).flags;
+            return (f & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                    && (f & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     void loadIcon(final AppInfo a, final ImageView v) {

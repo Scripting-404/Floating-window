@@ -386,6 +386,12 @@ public class TaskbarService extends Service implements StartMenuView.Host {
         FrameLayout f = new FrameLayout(this);
         f.setBackground(UI.ripple(theme.hover, null, UI.dp(this, 6)));
         f.setClickable(true);
+        f.setOnTouchListener((v, e) -> {
+            int act = e.getActionMasked();
+            float s = act == android.view.MotionEvent.ACTION_DOWN ? 0.82f : 1f;
+            if (act != android.view.MotionEvent.ACTION_MOVE) v.animate().scaleX(s).scaleY(s).setDuration(100).start();
+            return false;
+        });
         f.addView(glyph, new FrameLayout.LayoutParams(
                 UI.dp(this, glyphDp), UI.dp(this, glyphDp), Gravity.CENTER));
         if (dot) {
@@ -409,10 +415,53 @@ public class TaskbarService extends Service implements StartMenuView.Host {
         FrameLayout f = slot(iv, 26, recent);
         f.setOnClickListener(v -> onLaunch(a));
         f.setOnLongClickListener(v -> {
-            onTogglePin(a);
+            showJumpList(v, a);
             return true;
         });
         return f;
+    }
+
+    /** Menu tekan-lama pada ikon taskbar, seperti jump list Windows. */
+    private void showJumpList(View anchor, final AppInfo a) {
+        final LinearLayout menu = new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setBackground(UI.shape(theme.panel, UI.dp(this, 8), theme.stroke, UI.dp(this, 1)));
+        String[] labels = {"Layar penuh", "Setengah kiri", "Setengah kanan", "Jendela normal",
+                Prefs.pinned(this).contains(a.flat) ? "Lepas dari taskbar" : "Sematkan ke taskbar"};
+        String[] sizes = {"fullscreen", "half_left", "half_right", "standard", null};
+        final Runnable close = () -> {
+            if (menu.isAttachedToWindow()) wm.removeViewImmediate(menu);
+        };
+        for (int i = 0; i < labels.length; i++) {
+            final String size = sizes[i];
+            android.widget.TextView item = UI.text(this, labels[i], 13, theme.text);
+            item.setPadding(UI.dp(this, 16), UI.dp(this, 10), UI.dp(this, 16), UI.dp(this, 10));
+            item.setBackground(UI.ripple(theme.hover, null, UI.dp(this, 6)));
+            item.setOnClickListener(v -> {
+                close.run();
+                if (size == null) onTogglePin(a);
+                else WindowLauncher.launch(this, a, size);
+            });
+            menu.addView(item);
+        }
+        menu.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE) close.run();
+            return false;
+        });
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                UI.dp(this, 190), ViewGroup.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT);
+        int[] loc = new int[2];
+        anchor.getLocationOnScreen(loc);
+        lp.gravity = Gravity.BOTTOM | Gravity.START;
+        lp.x = Math.max(0, loc[0] - UI.dp(this, 74));
+        lp.y = UI.dp(this, 54);
+        wm.addView(menu, lp);
+        menu.setAlpha(0f);
+        menu.setTranslationY(UI.dp(this, 16));
+        menu.animate().alpha(1f).translationY(0).setDuration(150).start();
     }
 
     private void refreshIcons() {
@@ -522,6 +571,10 @@ public class TaskbarService extends Service implements StartMenuView.Host {
             Toast.makeText(this, "Gagal membuka Start: " + t.getMessage(), Toast.LENGTH_SHORT).show();
             return;
         }
+        startView.setAlpha(0f);
+        startView.setTranslationY(UI.dp(this, 48));
+        startView.animate().alpha(1f).translationY(0).setDuration(220)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
         if (focusSearch) startView.openSearch();
     }
 
@@ -535,7 +588,15 @@ public class TaskbarService extends Service implements StartMenuView.Host {
             startW = startLp.width;
             startH = startLp.height;
         }
-        removeStart();
+        final View old = startView;
+        startView = null;
+        startShown = false;
+        old.animate().alpha(0f).translationY(UI.dp(this, 48)).setDuration(150).withEndAction(() -> {
+            try {
+                wm.removeViewImmediate(old);
+            } catch (Throwable ignored) {
+            }
+        }).start();
     }
 
     private static int clamp(int v, int lo, int hi) {

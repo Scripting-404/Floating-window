@@ -59,37 +59,49 @@ final class WindowLauncher {
 
     /** Buka aplikasi sesuai mesin terpilih (Default / Shizuku / Root). */
     static void launch(final Context c, final AppInfo a) {
+        launch(c, a, Prefs.windowSize(c));
+    }
+
+    static void launch(final Context c, final AppInfo a, final String size) {
         final int mode = Priv.effective(c);
         if (mode != Priv.DEFAULT) {
             Priv.async(() -> {
-                boolean ok = shellLaunch(c, a);
-                if (!ok) new Handler(Looper.getMainLooper()).post(() -> launchDefault(c, a));
+                boolean ok = shellLaunch(c, a, size);
+                if (!ok) new Handler(Looper.getMainLooper()).post(() -> launchDefault(c, a, size));
             });
             return;
         }
-        launchDefault(c, a);
+        launchDefault(c, a, size);
     }
 
-    private static boolean shellLaunch(Context c, AppInfo a) {
+    private static boolean shellLaunch(Context c, AppInfo a, String size) {
         StringBuilder cmd = new StringBuilder("am start -n '")
                 .append(a.cn.flattenToShortString()).append("' --user ").append(a.userId);
-        if (isFreeformEnabled(c)) cmd.append(" --windowingMode ").append(WINDOWING_MODE_FREEFORM);
+        boolean full = "fullscreen".equals(size);
+        if (isFreeformEnabled(c)) cmd.append(" --windowingMode ").append(full ? 1 : WINDOWING_MODE_FREEFORM);
         cmd.append(" -a android.intent.action.MAIN");
         String out = Priv.exec(c, cmd.toString());
         boolean ok = !(out.contains("Error") || out.contains("Exception") || out.contains("Permission Denial"));
-        if (ok && Prefs.keepOnTop(c)) keepOnTop(c, a);
+        if (ok && isFreeformEnabled(c)) arrange(c, a, size);
         return ok;
     }
 
-    private static void keepOnTop(Context c, AppInfo a) {
-        if (Build.VERSION.SDK_INT < 34) return;
-        String cmd = "CLASSPATH='" + c.getApplicationInfo().sourceDir + "' app_process /system/bin "
-                + TopHelper.class.getName() + " " + a.pkg + " " + a.userId;
-        String out = Priv.exec(c, cmd);
-        if (!out.contains("OK")) android.util.Log.w("FloatingWindow", "keepOnTop: " + out);
+    /** Atur ukuran / mode jendela lewat TopHelper (Android 11+; selalu di atas 14+). */
+    private static void arrange(Context c, AppInfo a, String size) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        boolean full = "fullscreen".equals(size);
+        boolean top = !full && Build.VERSION.SDK_INT >= 34 && Prefs.keepOnTop(c);
+        String bounds = "full";
+        if (!full) {
+            Rect r = computeBounds(c, size);
+            bounds = r.left + "," + r.top + "," + r.right + "," + r.bottom;
+        }
+        String out = Priv.exec(c, "CLASSPATH='" + c.getApplicationInfo().sourceDir + "' app_process /system/bin "
+                + TopHelper.class.getName() + " " + a.pkg + " " + a.userId + " " + top + " " + bounds);
+        if (!out.contains("OK")) android.util.Log.w("FloatingWindow", "arrange: " + out);
     }
 
-    private static void launchDefault(Context c, AppInfo a) {
+    private static void launchDefault(Context c, AppInfo a, String size) {
         if (a.shellClone) {
             Toast.makeText(c, "Aplikasi klon butuh Shizuku atau Root. Pilih mesin di Pengaturan.",
                     Toast.LENGTH_LONG).show();
@@ -97,7 +109,7 @@ final class WindowLauncher {
         }
         if (a.user != null) {
             try {
-                Bundle opts = isFreeformEnabled(c) ? freeformOptions(c) : null;
+                Bundle opts = isFreeformEnabled(c) ? freeformOptions(c, size) : null;
                 LauncherApps la = (LauncherApps) c.getSystemService(Context.LAUNCHER_APPS_SERVICE);
                 la.startMainActivity(a.cn, a.user, null, opts);
             } catch (Throwable t) {
@@ -105,17 +117,21 @@ final class WindowLauncher {
             }
             return;
         }
-        launch(c, a.cn);
+        launch(c, a.cn, size);
     }
 
     static void launch(Context c, ComponentName cn) {
+        launch(c, cn, Prefs.windowSize(c));
+    }
+
+    private static void launch(Context c, ComponentName cn, String size) {
         Intent i = new Intent(Intent.ACTION_MAIN)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
                 .setComponent(cn)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         Bundle opts = null;
         try {
-            if (isFreeformEnabled(c)) opts = freeformOptions(c);
+            if (isFreeformEnabled(c)) opts = freeformOptions(c, size);
         } catch (Throwable ignored) {
         }
         try {
@@ -130,15 +146,15 @@ final class WindowLauncher {
         }
     }
 
-    private static Bundle freeformOptions(Context c) {
+    private static Bundle freeformOptions(Context c, String size) {
         ensureExemptions();
         ActivityOptions o = ActivityOptions.makeBasic();
         try {
             Method m = ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class);
-            m.invoke(o, WINDOWING_MODE_FREEFORM);
+            m.invoke(o, "fullscreen".equals(size) ? 1 : WINDOWING_MODE_FREEFORM);
         } catch (Throwable ignored) {
         }
-        o.setLaunchBounds(computeBounds(c, Prefs.windowSize(c)));
+        if (!"fullscreen".equals(size)) o.setLaunchBounds(computeBounds(c, size));
         return o.toBundle();
     }
 
