@@ -177,6 +177,8 @@ public class MainActivity extends Activity {
             Prefs.setShowAllActivities(this, v);
             sendRefresh();
         });
+        toggle(look, "Jendela selalu di atas (Android 14+, Shizuku/Root)", Prefs.keepOnTop(this),
+                v -> Prefs.setKeepOnTop(this, v));
         toggle(look, "Tutup menu Start setelah membuka aplikasi", Prefs.closeAfterLaunch(this),
                 v -> Prefs.setCloseAfterLaunch(this, v));
         TextView th = UI.text(this, "Tema", 14, t.text);

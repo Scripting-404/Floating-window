@@ -76,7 +76,17 @@ final class WindowLauncher {
         if (isFreeformEnabled(c)) cmd.append(" --windowingMode ").append(WINDOWING_MODE_FREEFORM);
         cmd.append(" -a android.intent.action.MAIN");
         String out = Priv.exec(c, cmd.toString());
-        return !(out.contains("Error") || out.contains("Exception") || out.contains("Permission Denial"));
+        boolean ok = !(out.contains("Error") || out.contains("Exception") || out.contains("Permission Denial"));
+        if (ok && Prefs.keepOnTop(c)) keepOnTop(c, a);
+        return ok;
+    }
+
+    private static void keepOnTop(Context c, AppInfo a) {
+        if (Build.VERSION.SDK_INT < 34) return;
+        String cmd = "CLASSPATH='" + c.getApplicationInfo().sourceDir + "' app_process /system/bin "
+                + TopHelper.class.getName() + " " + a.pkg + " " + a.userId;
+        String out = Priv.exec(c, cmd);
+        if (!out.contains("OK")) android.util.Log.w("FloatingWindow", "keepOnTop: " + out);
     }
 
     private static void launchDefault(Context c, AppInfo a) {

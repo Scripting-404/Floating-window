@@ -79,6 +79,9 @@ final class Prefs {
     static boolean enabled(Context c) { return sp(c).getBoolean("enabled", false); }
     static void setEnabled(Context c, boolean v) { sp(c).edit().putBoolean("enabled", v).apply(); }
 
+    static boolean keepOnTop(Context c) { return sp(c).getBoolean("keep_on_top", true); }
+    static void setKeepOnTop(Context c, boolean v) { sp(c).edit().putBoolean("keep_on_top", v).apply(); }
+
     static int backend(Context c) { return sp(c).getInt("backend", 0); }
     static void setBackend(Context c, int v) { sp(c).edit().putInt("backend", v).apply(); }
 
