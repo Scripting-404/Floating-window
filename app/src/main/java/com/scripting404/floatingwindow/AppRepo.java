@@ -86,7 +86,7 @@ final class AppRepo {
             // 1) Semua profil lewat LauncherApps (utama, kerja, klon, ruang privat)
             try {
                 LauncherApps la = (LauncherApps) ctx.getSystemService(Context.LAUNCHER_APPS_SERVICE);
-                for (UserHandle uh : la.getUserProfiles()) {
+                for (UserHandle uh : la.getProfiles()) {
                     int uid = uh.hashCode();
                     boolean other = !uh.equals(meH);
                     for (LauncherActivityInfo li : la.getActivityList(null, uh)) {
